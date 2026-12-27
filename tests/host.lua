@@ -6,9 +6,10 @@
 --   whole pixels; text that is only ever black; 60 points a shape;
 --   1024 drawing commands a screen, the rest dropped.
 -- sim.py starts it (in 32-bit Lua) and talks to it a line at a time.
--- Usage: lua32 host.lua APP_DIR METRICS.lua touch|buttons ttf|system
+-- Usage: lua32 host.lua APP_DIR METRICS.lua touch|buttons ttf|system [without: image,keyboard,files]
 
-local APP, METRICS, INPUT, FONTS = arg[1], dofile(arg[2]), arg[3], arg[4]
+local APP, METRICS, INPUT, FONTS, WITHOUT = arg[1], dofile(arg[2]), arg[3], arg[4], arg[5] or ""
+local function has(what) return not WITHOUT:find(what, 1, true) end
 local MAX_COMMANDS, MAX_POINTS = 1024, 60
 local out, commands, files, clock = {}, 0, {}, 100000
 local invalid, asked, quit, seed = nil, nil, false, 1
@@ -117,8 +118,61 @@ function g:text(x, y, s, opts)
   emit("text", { x, y, s }, opts)
 end
 
+-- ---- pictures: 1-bit PNGs, as base64 lines of the package's data files --------------
+
+local images = 0
+local B64 = {}
+for i, c in utf8.codes("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/") do B64[string.char(c)] = i - 1 end
+local function unbase64(s)
+  assert(#s % 4 == 0 and not s:find("[^%w+/=]"), "not base64")
+  local bytes = {}
+  for a, b, c, d in s:gmatch("(.)(.)(.)(.)") do
+    local v = (B64[a] << 18) | (B64[b] << 12) | ((B64[c] or 0) << 6) | (B64[d] or 0)
+    bytes[#bytes + 1] = string.char(v >> 16, v >> 8 & 255, v & 255):sub(1, d ~= "=" and 3 or c ~= "=" and 2 or 1)
+  end
+  return table.concat(bytes)
+end
+local function decode(bytes)
+  assert(bytes:sub(1, 8) == "\137PNG\r\n\26\n", "not a PNG")
+  if images >= 8 then return nil, "limit_exceeded" end
+  images = images + 1
+  local w, h = string.unpack(">I4I4", bytes, 17)
+  local img = { width = w, height = h, png = bytes }
+  function img.release(self)
+    assert(self == img and self.png, "released twice")
+    self.png, images = nil, images - 1
+  end
+  return img
+end
+function g:image(img, x, y, opts)
+  whole(x, y)
+  assert(img.png, "this picture was released")
+  for k, v in pairs(opts or {}) do assert(k == "rotate" and v == 180, "image option " .. k) end
+  local hex = (img.png:gsub(".", function(c) return string.format("%02x", c:byte()) end))
+  commands = commands + 1
+  out[#out + 1] = json({ op = "image", a = { x, y, img.width, img.height }, o = { png = hex, rotate = opts and opts.rotate or 0 } })
+end
+
+local function openText(name, opts)
+  assert(name:match("^[%w._-]+%.txt$") and #name >= 5, "data file name " .. name)
+  local f = io.open(APP .. "/data/" .. name, "rb")
+  if not f then return nil, "not_found" end
+  assert(f:seek("end") <= 1048576, "open_text opens at most 1 MB")
+  f:seek("set")
+  return methods({
+    seek = function(at) assert(math.type(at) == "integer") f:seek("set", at) end,
+    read_line = function()
+      local l = f:read("l")
+      assert(not l or #l <= opts.max_line_bytes, "line too long")
+      return l
+    end,
+    close = function() f:close() end,
+  })
+end
+
 -- ---- ctx -------------------------------------------------------------------------
 
+local user, typing = {}, nil -- the user's own files; what waits for the keyboard
 local function nameOk(n)
   return type(n) == "string" and #n >= 1 and #n <= 64 and not n:find("[^a-z0-9._-]")
     and n:sub(1, 1) ~= "." and n:sub(-1) ~= "."
@@ -126,7 +180,34 @@ end
 ctx = {
   api = { major = 2, minor = 33 },
   fonts = fonts,
-  input = { pointer = INPUT == "touch" or nil },
+  input = methods({ pointer = INPUT == "touch" or nil, text = has("keyboard") and function(opts, fn)
+    assert(type(opts.title) == "string" and utf8.len(opts.text), "input:text({ title =, text = }, fn)")
+    typing = fn
+  end or nil }),
+  capabilities = { image_decode = has("image"), image_transform = has("image") },
+  image = methods({ decode = decode }),
+  base64 = methods({ decode = unbase64 }),
+  package = methods({ open_text = openText, image = function() return nil, "not_found" end }),
+  gc = methods({ collect = function() collectgarbage() end, count = function() return math.ceil(collectgarbage("count") * 1024) end }),
+  budget = methods({ extend = function() end }),
+  files = has("files") and methods({
+    path = "/AppFiles/crossdeck",
+    list = function()
+      local l = {}
+      for n, s in pairs(user) do l[#l + 1] = { name = n, size = #s } end
+      return l
+    end,
+    read = function(n, off, len)
+      if not user[n] then return nil, "not_found" end
+      assert(len <= 65536, "64 KB a read")
+      return user[n]:sub(off + 1, off + len)
+    end,
+    write = function(n, s)
+      assert(not n:find("/") and #n <= 64, "file name " .. n)
+      user[n] = s
+      return true
+    end,
+  }) or nil,
   storage = methods({
     read = function(n)
       if not nameOk(n) then return nil, "invalid_argument" end
@@ -227,11 +308,23 @@ function DO.seed(n) seed = math.tointeger(tonumber(n)) end
 function DO.refuse(v) refuseWrites = v == "1" end
 function DO.get(n) io.write(json(files[n] or ""), "\n") end
 function DO.put(n, hex) files[n] = (hex or ""):gsub("%x%x", function(h) return string.char(tonumber(h, 16)) end) end
-function DO.all() env.require("home").all = true end
+function DO.file(n, hex) user[(n:gsub("%%20", " "))] = (hex or ""):gsub("%x%x", function(h) return string.char(tonumber(h, 16)) end) end
+function DO.files()
+  local l = {}
+  for n in pairs(user) do l[#l + 1] = n end
+  table.sort(l)
+  io.write(json(l), "\n")
+end
+function DO.type(hex)
+  local fn = assert(typing, "nothing asked for a name")
+  typing = nil
+  fn(ctx, hex and hex:sub(2):gsub("%x%x", function(h) return string.char(tonumber(h, 16)) end) or nil)
+end
+function DO.typing() io.write(typing and "1" or "0", "\n") end
 function DO.state()
   collectgarbage() collectgarbage()
   io.write(json({ commands = commands, refresh = asked or "none", quit = quit,
-    kb = math.ceil(collectgarbage("count")) }), "\n")
+    images = images, kb = math.ceil(collectgarbage("count")) }), "\n")
 end
 
 for line in io.lines() do
@@ -240,7 +333,7 @@ for line in io.lines() do
   local what = table.remove(words, 1)
   local ok, err = pcall(DO[what], table.unpack(words))
   -- The reader redraws after each event that asked for it; `hold` keeps it from doing so.
-  if ok and invalid and not hold and (what == "tap" or what == "key" or what == "swipe" or what == "start") then
+  if ok and invalid and not hold and (what == "tap" or what == "key" or what == "swipe" or what == "start" or what == "type") then
     ok, err = pcall(redraw)
   end
   io.write(ok and "ok\n" or "error " .. tostring(err):gsub("\n", " ") .. "\n")

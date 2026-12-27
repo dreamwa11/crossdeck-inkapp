@@ -18,20 +18,21 @@ One app. Measured in a 32-bit Lua 5.5 like the reader's:
 | Mythic | 92 KB | 203 KB |
 | **All nine at once** | **370 KB** | |
 
-The menu, Dice and Clocks with their screens take under 140 KB in the tests. A tool is not loaded until
-it is opened, so nobody pays for what they do not use. If the Oracle's 385 KB proves tight on a reader, its
-text moves to a data file read a row at a time, as CrossDeck's Dessen version does.
+With the screens, every tool opened in one sitting and long files of the user's own, the app holds about 660 KB at
+most. The tests run it in a hard limit of 1000 KB; with those same long files it still runs in 850 KB. The
+community's notes say about 1 MB in October and 1.7 to 2 MB since. A tool is loaded only when it is opened,
+and the tarot pictures (about 0.9 MB) stay on the card, one read at a time.
+
+If a real reader turns out to have less, the Oracle's and Mythic's text moves to data files that are let go
+when the Oracle closes, as CrossDeck's Dessen version does. That frees up to 270 KB.
 
 One app also means one install, one listing, one set of credits, and one free app with Mythic in it.
-The tarot pictures (about 0.8 MB) stay on the card, one read at a time.
 
 ## Order
 
-1. **Done, offline:** all the rules and tables; the menu, Dice and Clocks; tests.
-2. You look at the screens and say what to change.
-3. Hit Points, Turns, Cards, Prompts, Map Crawl.
-4. Oracle, then Mythic and My tables in it.
-5. Tarot, last: its pictures are the biggest unknown.
+1. **Done, offline:** all nine tools, for touch and for buttons, with their tests.
+2. A package that can be copied to a card, for someone with a reader to try.
+3. Studio, then the store.
 
 ## Needs Xteink's developer access
 

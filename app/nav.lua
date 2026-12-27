@@ -1,9 +1,11 @@
 -- The screens open now, the last on top, and what a touch or a button does.
 -- A screen is a table with draw(self, c), and may have back(self) (true: it
 -- dealt with Back itself), page(self, dir) for the page buttons and swipes, and
--- over = true when it is a box on top of the one before.
+-- opened(self), called once it is on top; closed(self), once it is gone; and over = true
+-- when it is a box on top of the one before.
 
 local Canvas = require("ui").Canvas
+local Memory = require("memory")
 
 local Nav = {}
 local stack, canvas = {}, Canvas.new()
@@ -18,10 +20,12 @@ end
 function Nav.push(screen)
   stack[#stack + 1] = screen
   Nav.refresh(not screen.over)
+  if screen.opened then screen:opened() end
 end
 
 function Nav.pop()
   local gone = table.remove(stack)
+  if gone and gone.closed then gone:closed() end
   Nav.refresh(not (gone and gone.over))
 end
 
@@ -34,6 +38,7 @@ function Nav.draw(g)
     stack[i]:draw(canvas)
   end
   canvas:drawFocus()
+  Memory.tidy()
 end
 
 local function back()
@@ -64,7 +69,7 @@ local function counts(ev)
   return true
 end
 
-function Nav.input(ev)
+local function handle(ev)
   -- A second tap can come before the screen it opened is drawn: the keys known
   -- then are still the old screen's.
   if canvas.screen ~= Nav.top() and ev.key ~= "back" then return true end
@@ -92,6 +97,12 @@ function Nav.input(ev)
     end
   end
   return true
+end
+
+function Nav.input(ev)
+  local answer = handle(ev)
+  Memory.tidy()
+  return answer
 end
 
 return Nav

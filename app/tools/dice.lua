@@ -9,7 +9,7 @@ local DiceLog = require("core.dicelog")
 local Nav = require("nav")
 local Store = require("store")
 local UI = require("ui")
-local rng = require("rng")
+local rng = require("rng").roll
 
 local Screen, More, Log = {}, {}, {}
 Screen.__index, More.__index, Log.__index = Screen, More, Log

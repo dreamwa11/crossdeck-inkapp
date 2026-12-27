@@ -37,11 +37,22 @@ Event Focus, Scene Adjustment and Meaning Tables are in
 license, and neither they nor the app and package that contain them may be
 sold. Unofficial; not endorsed by Word Mill Games.
 
-**Drawings**: the dice outlines (`app/ui.lua`) were drawn for CrossDeck. The menu's icons for Hit
-Points, Prompts, Turns and Map Crawl (`app/icons.lua`) are Lucide icons (heart-pulse, scroll-text,
-swords, map; lucide.dev), ISC, Copyright (c) 2026 Lucide Icons and Contributors, turned into points by
-`tools/gen_icons.py`; the full licence is in `licenses/LUCIDE.txt`. The menu's other pictures were
-drawn for this app.
+**Art** (`app/data/art_*.txt`, packed unchanged from CrossDeck's `TabletopArt.h` and `TabletopRws.h` by
+`tools/gen_art.py`):
+
+- **Tarot cards** (all 78, in two sizes): Pamela Colman Smith's drawings for the Rider-Waite-Smith deck
+  (Rider, 1909), public domain (US: published 1909; UK/EU: Smith died 1951). From Steve P.'s restored scans
+  of a 1909 Pam-A deck, via github.com/mixvlad/TarotCards, reduced to line art by CrossDeck.
+- **Playing-card suits, tarot suits and the joker**: game-icons.net, by Lorc, Skoll and Delapouite,
+  [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+- **App icon** (`app/icon.png`): a card and dice drawn for CrossDeck, with the spade from game-icons.net (Skoll,
+  CC BY 3.0).
+- **Card backs**: The Pale Motel's three backs (diamonds, chevrons, rays).
+
+**Icons**: Map Crawl's marks (`app/mapicons.lua`) and the menu's icons for Hit Points, Prompts, Turns and Map
+Crawl (`app/icons.lua`) are Lucide icons (lucide.dev), ISC, Copyright (c) 2026 Lucide Icons and Contributors,
+turned into points by `tools/gen_icons.py`; the full licence is in `licenses/LUCIDE.txt`. The dice outlines
+(`app/ui.lua`) were drawn for CrossDeck, and the menu's other pictures for this app.
 
 **Clocks** follow the progress clocks of *Blades in the Dark* (John Harper)
 and the progress tracks and progress move of *Ironsworn* (Shawn Tomkin, CC BY

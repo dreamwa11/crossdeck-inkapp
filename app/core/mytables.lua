@@ -290,6 +290,7 @@ function MyTables.scan(lib, fileName, text)
     local t = { name = MyTables.shownFile(fileName, NAME), results = {} }
     local named, found = false, false -- past the first heading; a table at all
     for n, line in ipairs(lines) do
+        if n % 50 == 0 and MyTables.rest then MyTables.rest() end
         local l = parseLine(line)
         if l.kind == "result" then
             found = true

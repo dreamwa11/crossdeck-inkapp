@@ -7,8 +7,9 @@ The screen is 480x800 in pure black and white. The letters are Noto Sans, or Dej
 reader's own look a little different, so nothing here may depend on an exact width.
 Needs pillow and cairocffi, and .lua/lua32 from tools/get_lua.sh. After the offline harness of
 github.com/omer-faruq-xteink/touch-licorice-apps (MIT), which works the same way.
+APP=build/crossdeck runs the app as tools/build.py puts it together.
 """
-import json, math, os, subprocess, tempfile
+import io, json, math, os, subprocess, tempfile
 import cairocffi as cairo
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -16,14 +17,14 @@ from PIL import Image, ImageDraw, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 W, H = 480, 800
-SIZES = (17, 20, 26, 46)
+SIZES = (17, 20, 26, 46, 68)
 FONTS = [os.environ.get('SIM_FONT', ''),
          os.path.join(ROOT, '../dreamwa11/crossdeck/lib/EpdFont/builtinFonts/source/NotoSans/NotoSans-Regular.ttf'),
          '/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf']
 
 
 class Sim:
-    def __init__(self, touch=True, ttf=True, files=None, font=None, seed=1, app=None):
+    def __init__(self, touch=True, ttf=True, files=None, font=None, seed=1, app=None, without='', user=None, limit=None):
         self.font = font or next(f for f in FONTS if f and os.path.exists(f))
         self.faces = {px: ImageFont.truetype(self.font, px) for px in SIZES}
         chars = list(range(32, 127)) + list(range(160, 1300))
@@ -31,13 +32,17 @@ class Sim:
         with os.fdopen(fd, 'w') as f:
             f.write('return {' + ','.join('[%d]={%s}' % (px, ','.join(
                 f'[{c}]={round(face.getlength(chr(c)) * 100)}' for c in chars)) for px, face in self.faces.items()) + '}')
-        env = {k: v for k, v in os.environ.items() if k != 'LD_PRELOAD'}
+        env = {k: v for k, v in os.environ.items() if k not in ('LD_PRELOAD', 'LUA_LIMIT_KB')}
+        if limit:                      # KB for the app, on top of what the stand-in itself takes
+            env['LUA_LIMIT_KB'] = str(limit + 215)
         self.p = subprocess.Popen(
-            [os.path.join(ROOT, '.lua/lua32'), os.path.join(HERE, 'host.lua'), app or os.path.join(ROOT, 'app'),
-             self.metrics, 'touch' if touch else 'buttons', 'ttf' if ttf else 'system'],
+            [os.path.join(ROOT, '.lua/lua32'), os.path.join(HERE, 'host.lua'), app or os.environ.get('APP') or os.path.join(ROOT, 'app'),
+             self.metrics, 'touch' if touch else 'buttons', 'ttf' if ttf else 'system', without],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env)
         for name, text in (files or {}).items():
             self.put(name, text)
+        for name, text in (user or {}).items():
+            self.file(name, text)
         self.do(f'seed {seed}')
         self.base = self.state()['kb']
         self.do('start')
@@ -84,6 +89,15 @@ class Sim:
     def get(self, name): return json.loads(self.do(f'get {name}'))
     def put(self, name, text): self.do(f'put {name} {text.encode().hex()}')
 
+    def file(self, name, text):
+        """one of the user's own files, in AppFiles/crossdeck"""
+        self.do(f"file {name.replace(' ', '%20')} {(text if isinstance(text, bytes) else text.encode()).hex()}")
+    def files(self): return json.loads(self.do('files'))
+    def type(self, words):
+        """answers the reader's keyboard; None leaves it"""
+        self.do('type' if words is None else f"type ={words.encode().hex()}")
+    def typing(self): return self.do('typing').strip() == '1'
+
     def tap_text(self, s, nth=0):
         """tap in the middle of the words `s` (the nth of them, or -1 for the last)"""
         spots = [w for w in self._words(self.draw()) if w[0] == s]
@@ -127,6 +141,14 @@ class Sim:
                 c.arc(x + r, y + r, r, math.pi, 1.5 * math.pi)
                 c.close_path()
                 c.fill() if fill else c.stroke()
+            elif k == 'image':
+                im = Image.open(io.BytesIO(bytes.fromhex(o['png']))).convert('L')
+                if o['rotate'] == 180:
+                    im = im.rotate(180)
+                surf.flush()
+                x, y = a[:2]
+                buf[y:y + im.height, x:x + im.width, :3] = np.asarray(im)[:, :, None]
+                surf.mark_dirty()
             elif k in ('circle', 'arc'):
                 c.new_path()
                 t = (0, 360) if k == 'circle' else a[3:5]

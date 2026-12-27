@@ -11,7 +11,7 @@
 local UI = {}
 
 -- Text sizes, by CrossDeck's names. The first three are the system's own fonts.
-UI.TILE, UI.BUTTON, UI.UI, UI.DISPLAY, UI.LARGE = 16, 17, 20, 26, 46
+UI.TILE, UI.BUTTON, UI.UI, UI.DISPLAY, UI.LARGE, UI.HUGE = 16, 17, 20, 26, 46, 68
 UI.MARGIN = 16
 UI.HEADER_H = 66
 UI.BAR_H = 56
@@ -83,26 +83,74 @@ function Canvas:text(x, y, w, h, s, size, opts)
   for i = 0, extra(size, opts.regular) do self.g:text(X + i, Y, s, { font = f }) end
 end
 
---- `s` broken into lines no wider than `w`.
-function Canvas:wrap(s, w, size, regular)
-  local out, line = {}, ""
-  for word in s:gmatch("[^ ]+") do
-    local more = line == "" and word or line .. " " .. word
-    if line ~= "" and self:textWidth(more, size, regular) > w then
-      out[#out + 1], line = line, word
-    else
-      line = more
-    end
+-- How wide each word is, so that a page of text does not ask the reader for the same
+-- word again and again.
+local widths, kept = {}, 0
+local function wordWidth(f, size, word)
+  local of = widths[size]
+  if not of then
+    of = {}
+    widths[size] = of
   end
-  out[#out + 1] = line
+  if not of[word] then
+    if kept > 600 then
+      widths, kept, of = { [size] = {} }, 0, nil
+      of = widths[size]
+    end
+    of[word], kept = f:measure(word), kept + 1
+  end
+  return of[word]
+end
+
+--- `s` broken into lines no wider than `w`. "\n" starts a new one.
+function Canvas:wrap(s, w, size, regular)
+  local f, out = font(size), {}
+  local space = wordWidth(f, size, " ")
+  w = w - extra(size, regular)
+  for part in (s .. "\n"):gmatch("([^\n]*)\n") do
+    local line, now = {}, 0
+    for whole in part:gmatch("[^ ]+") do
+      local word, ww = whole, wordWidth(f, size, whole)
+      local full = #line > 0 and now + space + ww
+      -- The words of a line add up to a little less or more than the line itself.
+      if full and math.abs(full - w) <= 2 * #line + 2 then full = f:measure(table.concat(line, " ") .. " " .. word) end
+      if full and full > w then
+        out[#out + 1] = table.concat(line, " ")
+        line, now = {}, 0
+      end
+      -- A word wider than the line is broken where it must be.
+      while ww > w do
+        local n = utf8.len(word)
+        local fits = max(1, floor(n * w / ww))
+        while fits > 1 and f:measure(word:sub(1, utf8.offset(word, fits + 1) - 1)) > w do fits = fits - 1 end
+        if fits >= n then break end
+        local cut = utf8.offset(word, fits + 1)
+        out[#out + 1] = word:sub(1, cut - 1)
+        word = word:sub(cut)
+        ww = f:measure(word)
+      end
+      now = now + ww + (#line > 0 and space or 0)
+      line[#line + 1] = word
+    end
+    out[#out + 1] = table.concat(line, " ")
+  end
   return out
 end
 
---- Wrapped text from the top of its box, as many lines as fit. Returns its height.
+local function lineStep(size) return font(size).line_height + 3 end
+
+--- How tall `para` would be.
+function Canvas:height(s, w, size, opts)
+  return #self:wrap(s, w, size, opts and opts.regular) * lineStep(size)
+end
+
+--- Wrapped text from the top of its box, as many lines as fit (all with no `h`).
+-- Returns its height.
 function Canvas:para(x, y, w, h, s, size, opts)
   opts = opts or {}
-  local step = font(size).line_height + 3
-  local lines, fits = self:wrap(s, w, size, opts.regular), max(1, floor(h / step))
+  local step = lineStep(size)
+  local lines = self:wrap(s, w, size, opts.regular)
+  local fits = h and max(1, floor(h / step)) or #lines
   for i = 1, min(#lines, fits) do
     local l = (i == fits and #lines > fits) and lines[i] .. ".." or lines[i]
     self:text(x, y + (i - 1) * step, w, step, l, size, opts)
@@ -123,6 +171,11 @@ end
 function Canvas:paper(x, y, w, h)
   local X, Y = round(x), round(y)
   self.g:rect(X, Y, round(x + w) - X, round(y + h) - Y, UI.PAPER)
+end
+
+--- The same outline in white, on black.
+function Canvas:strokeWhite(x, y, w, h, lw)
+  self.g:rect(round(x), round(y), round(w), round(h), { line_width = lw, color = 0 })
 end
 
 function Canvas:line(x1, y1, x2, y2, lw)
@@ -193,6 +246,17 @@ function Canvas:trackBoxes(x, y, w, h, ticks, length)
       if k >= 3 then self:line(l, (t + e) / 2, r, (t + e) / 2, 3) end
     end
   end
+end
+
+--- An eight-pointed star.
+function Canvas:star(cx, cy, r)
+  local pts = {}
+  for i = 0, 15 do
+    local a, rr = i * math.pi / 8, i % 2 == 0 and r or r * 0.46
+    pts[#pts + 1] = round(cx + rr * math.sin(a))
+    pts[#pts + 1] = round(cy - rr * math.cos(a))
+  end
+  self.g:polygon(pts, { fill = true })
 end
 
 --- Lines on a square of 240 (icons.lua), fitted to `size`.
@@ -324,7 +388,7 @@ function UI.header(c, title, right, chip)
 end
 
 --- Back, a quiet key and the main one, along the bottom. Without `mainOn` the
--- main key has nothing to do yet.
+-- main key has nothing to do yet; "plain" makes it a second quiet one.
 function UI.bottomBar(c, left, leftFn, main, mainFn, mainOn)
   local m, bw, gap = UI.MARGIN, 52, 10
   local y = c.H - UI.BAR_H - 12
@@ -333,16 +397,100 @@ function UI.bottomBar(c, left, leftFn, main, mainFn, mainOn)
   c:stroke(m, y, bw, UI.BAR_H, 2, 10)
   c.g:polyline({ m + 31, y + 17, m + 20, y + 28, m + 31, y + 39 }, { line_width = 4 })
   c:hot(m, y, bw, UI.BAR_H, function() require("nav").pop() end)
-  if left then UI.key(c, x, y, kw, UI.BAR_H, left, false, leftFn, { UI.UI }) end
+  if left then UI.key(c, x, y, kw, UI.BAR_H, left, false, leftFn, { UI.UI, UI.BUTTON }) end
   if main then
     x = x + kw + gap
     if mainOn then
-      UI.key(c, x, y, kw, UI.BAR_H, main, true, mainFn, { UI.UI })
+      UI.key(c, x, y, kw, UI.BAR_H, main, mainOn ~= "plain", mainFn, { UI.UI, UI.BUTTON })
       c.defaultFocus = { x = x, y = y }
     else
       UI.keyOff(c, x, y, kw, UI.BAR_H, main, { UI.UI })
     end
   end
+end
+
+--- A section's name, with a rule running to the right edge.
+function UI.label(c, y, s)
+  local w = c:textWidth(s, UI.TILE, true)
+  c:text(UI.MARGIN, y, w + 4, 22, s, UI.TILE, { align = "left", regular = true })
+  c:black(UI.MARGIN + w + 12, y + 10, c.W - 2 * UI.MARGIN - w - 12, 2)
+end
+
+--- A card with a double edge, as CrossDeck draws its decks.
+function UI.card(c, x, y, w, h)
+  c:stroke(x, y, w, h, 2, 12)
+  c:stroke(x + 5, y + 5, w - 10, h - 10, 1, 9)
+end
+
+--- Keys side by side, each as wide as its words ask with the same room around them:
+-- { label =, under =, on =, off =, fn = }. `under` is a second line.
+function UI.row(c, x, y, w, h, gap, keys)
+  local pad, wide = w - (#keys - 1) * gap, {}
+  for i, k in ipairs(keys) do
+    wide[i] = c:textWidth(k.label, UI.BUTTON, k.under ~= nil)
+    if k.under then wide[i] = max(wide[i], c:textWidth(k.under, UI.BUTTON)) end
+    pad = pad - wide[i]
+  end
+  for i, k in ipairs(keys) do
+    local kw = i == #keys and UI.MARGIN + w - x or floor(wide[i] + pad / #keys)
+    if k.under then
+      c:stroke(x, y, kw, h, k.on and 4 or 2, 10)
+      c:text(x + 2, y + 3, kw - 4, h / 2, k.label, UI.TILE, { regular = true })
+      c:text(x + 2, y + h / 2 - 2, kw - 4, h / 2, k.under, UI.BUTTON)
+      c:hot(x, y, kw, h, k.fn)
+    elseif k.off then
+      UI.keyOff(c, x, y, kw, h, k.label)
+    else
+      UI.key(c, x, y, kw, h, k.label, k.on, k.fn)
+    end
+    x = x + kw + gap
+  end
+end
+
+--- Where each page of `count` entries starts, when height(i) is an entry's and `room`
+-- a page's.
+function UI.paginate(count, room, height)
+  local starts, used = {}, room
+  for i = 1, count do
+    local h = height(i)
+    if used + h > room then
+      starts[#starts + 1], used = i, 0
+    end
+    used = used + h
+  end
+  return starts
+end
+
+--- Words from outside (a file, the keyboard) as the reader can draw them: whole letters
+-- only, and no control characters.
+function UI.clean(s)
+  if not utf8.len(s) then
+    local out, at = {}, 1
+    while at <= #s do
+      local good, bad = utf8.len(s, at)
+      if good then
+        out[#out + 1] = s:sub(at)
+        break
+      end
+      out[#out + 1] = s:sub(at, bad - 1) .. "?"
+      at = bad + 1
+    end
+    s = table.concat(out)
+  end
+  return (s:gsub("[\0-\31\127]", " "))
+end
+
+--- Asks for a name on the reader's own keyboard: fn(words), or nothing when it is left.
+-- False when there is no keyboard to ask with.
+function UI.askText(title, now, fn)
+  if not (ctx.input and ctx.input.text) then return false end
+  local ok = pcall(function()
+    ctx.input:text({ title = title, text = now or "", max_bytes = 48 }, function(_, s)
+      if type(s) == "string" then fn(UI.clean(s)) end
+      require("nav").refresh(true)
+    end)
+  end)
+  return ok
 end
 
 --- A question in a box over the screen: `yes` does it, Back or Cancel does not.

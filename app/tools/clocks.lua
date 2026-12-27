@@ -8,7 +8,7 @@ local Clocks = require("core.clocks")
 local Nav = require("nav")
 local Store = require("store")
 local UI = require("ui")
-local rng = require("rng")
+local rng = require("rng").roll
 
 local Screen = {}
 Screen.__index = Screen

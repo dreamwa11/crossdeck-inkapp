@@ -24,6 +24,9 @@ PATCHES = {
                 'in Lua 5.5, 8 / 4 is 2.0 and shows as "2.0 BOXES"')],
     'mytables': [('MyTables.FILE_BYTES / 1024 ..', 'MyTables.FILE_BYTES // 1024 ..',
                   'the same: "64.0 KB"'),
+                 ('    for n, line in ipairs(lines) do\n',
+                  '    for n, line in ipairs(lines) do\n        if n % 50 == 0 and MyTables.rest then MyTables.rest() end\n',
+                  'a long file is a lot for the reader at once: memory.lua clears up on the way'),
                  ('or 10 ^ #d', 'or math.tointeger(10 ^ #d)', 'the same: a table numbered to 00 rolled a "d100.0"')],
     # 4294967296 is not an integer where Lua has 32-bit ones, as on the reader.
     'mapcrawl': [('    return s % 4294967296\n', '    return s\n', 'no unsigned 32-bit numbers'),

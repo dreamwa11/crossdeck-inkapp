@@ -1,5 +1,5 @@
--- The credits, shown under ABOUT: { heading, words }. They cover everything in
--- the package, shown yet or not. The full notices are in THIRD-PARTY-NOTICES.md.
+-- The credits, shown under ABOUT: { heading, words }. The full notices are in
+-- THIRD-PARTY-NOTICES.md.
 return {
   { "CrossDeck", "Tabletop tools for solo roleplaying, from the CrossDeck e-reader firmware "
     .. "(github.com/dreamwa11/crossdeck). This app is free. Its code is under the MIT licence "
@@ -21,6 +21,10 @@ return {
     .. "procedure is used; when the dice are equal, the hint comes from the One Page Solo Engine." },
   { "Clocks and tracks", "Clocks after Blades in the Dark by John Harper. Progress tracks and the progress roll "
     .. "after Ironsworn by Shawn Tomkin (CC BY 4.0)." },
-  { "Drawings", "Dice outlines: drawn for CrossDeck. The menu's Hit Points, Prompts, Turns and Map Crawl icons: "
-    .. "Lucide (lucide.dev), ISC, Copyright (c) 2026 Lucide Icons and Contributors." },
+  { "Pictures", "Tarot: all 78 cards are Pamela Colman Smith's 1909 drawings for the Rider-Waite-Smith deck (public "
+    .. "domain), from Steve P.'s restored scans of a 1909 Pam-A deck, reduced to line art. Playing-card suits, tarot "
+    .. "suits, the joker and the app icon's spade: game-icons.net by Lorc, Skoll and Delapouite, CC BY 3.0 "
+    .. "(creativecommons.org/licenses/by/3.0/). Card backs: The Pale Motel's diamonds, chevrons and rays. Dice "
+    .. "outlines: drawn for CrossDeck. Map Crawl's marks and the menu's Hit Points, Prompts, Turns and Map Crawl "
+    .. "icons: Lucide (lucide.dev), ISC, Copyright (c) 2026 Lucide Icons and Contributors." },
 }

@@ -1,6 +1,7 @@
 -- The CrossDeck menu: a tile for each tool, with a small picture, its name and a
 -- line on where it stands. After the KOReader plugin's homescreen.lua.
 
+local Memory = require("memory")
 local Nav = require("nav")
 local Store = require("store")
 local UI = require("ui")
@@ -40,13 +41,7 @@ function PICTURE.tarot(c, x, y, s)
   local w, h = s * 0.6, s * 0.94
   local cx, cy = x + s / 2, y + s * 0.5
   c:stroke(cx - w / 2, y + s * 0.03, w, h, 3, 6)
-  local pts = {}
-  for i = 0, 15 do
-    local a, r = i * math.pi / 8, s * (i % 2 == 0 and 0.24 or 0.11)
-    pts[#pts + 1] = math.floor(cx + r * math.sin(a) + 0.5)
-    pts[#pts + 1] = math.floor(cy - r * math.cos(a) + 0.5)
-  end
-  c.g:polygon(pts, { fill = true })
+  c:star(cx, cy, s * 0.24)
 end
 
 function PICTURE.dice(c, x, y, s)
@@ -71,25 +66,14 @@ for _, id in ipairs({ "hp", "prompts", "turns", "map" }) do
   PICTURE[id] = function(c, x, y, s) c:strokes(require("icons")[id], x + s * 0.06, y + s * 0.06, s * 0.88) end
 end
 
--- `Home.all` (the tests' mockup of the finished menu) shows the unmade ones too.
-local function shown()
-  local out = {}
-  for _, t in ipairs(TOOLS) do
-    if t.file or Home.all then out[#out + 1] = t end
-  end
-  return out
-end
-
 function Home:draw(c)
   local m = UI.MARGIN
   UI.header(c, "CROSSDECK")
-  local tools = shown()
-  local gap, top = 12, UI.HEADER_H + 16
-  local cols = #tools > 4 and 3 or 2
+  local gap, top, cols = 12, UI.HEADER_H + 16, 3
   local w = (c.W - 2 * m - (cols - 1) * gap) // cols
   local barY = c.H - UI.BAR_H - 12
   local h = (barY - 16 - top - 2 * gap) // 3
-  for i, t in ipairs(tools) do
+  for i, t in ipairs(TOOLS) do
     local x, y = m + (i - 1) % cols * (w + gap), top + (i - 1) // cols * (h + gap)
     c:stroke(x, y, w, h, 2, 14)
     local s = math.min(w - 40, h - 88)
@@ -97,7 +81,10 @@ function Home:draw(c)
     local name = t.title:upper()
     c:text(x + 4, y + h - 68, w - 8, 30, name, c:fit(name, w - 10, { UI.UI, UI.BUTTON }))
     c:text(x + 6, y + h - 36, w - 12, 24, Store.status(t.id) or t.blank, UI.TILE, { regular = true })
-    c:hot(x, y, w, h, function() if t.file then Nav.push(require(t.file).new()) end end)
+    c:hot(x, y, w, h, function()
+      Memory.clear()
+      Nav.push(require("tools." .. t.id).new())
+    end)
   end
   UI.key(c, m, barY, c.W - 2 * m, UI.BAR_H, "ABOUT AND CREDITS", false,
     function() Nav.push(require("about").new()) end, { UI.UI })

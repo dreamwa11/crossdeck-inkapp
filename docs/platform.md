@@ -13,8 +13,10 @@ every line marked **check** against it when access comes.
 | Drawing | about 1024 commands a screen, the rest silently dropped; about 60 points a shape |
 | Text | black only, so no white words on black; three system sizes, larger ones may not exist |
 | Black areas | large ones leave ghosts |
+| Package | at most 32 code files, 512 KB together; text files of at most 1 MB each. `tools/build.py` sees to it |
 | Time | about 1 s for a touch, 1.5 s for a redraw; a redraw takes about half a second |
-| Files | the app's own folder; `require` loads the package's own Lua files (**check** in Studio) |
+| Pictures | 1-bit PNGs, 8 held at once; turning one upside down is optional (**check** in Studio) |
+| Files | private ones by name; the user's in `AppFiles/<app>`, with no folders in it; `require` loads the package's own Lua files (**check** in Studio) |
 | Input | X4 Pro: touch, two side buttons, Home. X4 Classic: buttons only (**check** the key names, and that `ctx.input.pointer` is unset there) |
 
 `tests/host.lua` holds the app to these.
