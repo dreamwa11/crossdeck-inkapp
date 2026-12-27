@@ -1,0 +1,10 @@
+{
+  "app_id": "crossdeck",
+  "display_name": "CrossDeck",
+  "version": "0.1.0",
+  "author": "dreamwa11",
+  "description": "Tabletop tools for solo roleplaying: dice, clocks and progress tracks.",
+  "entry": "index.lua",
+  "api": "2.9",
+  "permissions": []
+}
